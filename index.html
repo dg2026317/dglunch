@@ -1,337 +1,115 @@
-
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>당곡고등학교 급식</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>두근두근 급식실</title>
   <style>
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      padding: 32px 16px;
-      font-family: system-ui, sans-serif;
-      background: #f3f6fa;
-      color: #222;
-    }
-
-    main {
-      max-width: 420px;
-      margin: 0 auto;
-      padding: 24px;
-      background: white;
-      border-radius: 16px;
-      box-shadow: 0 4px 16px rgba(0,0,0,.08);
-    }
-
-    h1 {
-      margin-top: 0;
-      font-size: 1.4rem;
-      text-align: center;
-    }
-
-    input {
-      width: 100%;
-      padding: 10px;
-      font-size: 1rem;
-      border: 1px solid #ccd;
-      border-radius: 8px;
-    }
-
-    #message {
-      text-align: center;
-      color: #666;
-    }
-
-    #menu {
-      padding: 0;
-      list-style: none;
-    }
-
-    #menu li {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 12px 0;
-      border-bottom: 1px solid #eee;
-    }
-
-    .menu-name {
-      flex: 1;
-      text-align: left;
-      word-break: keep-all;
-    }
-
-    .likes {
-      display: flex;
-      gap: 6px;
-    }
-
-    .heart-btn {
-      border: none;
-      background: #f3f4f6;
-      border-radius: 10px;
-      padding: 7px 9px;
-      font-size: 20px;
-      cursor: pointer;
-      transition: transform .15s, background .15s;
-    }
-
-    .heart-btn:active {
-      transform: scale(1.2);
-    }
-
-    .heart-btn.active {
-      background: #ffe4e8;
-    }
-
-    .heart-btn.broken.active {
-      background: #e5e7eb;
-    }
-
-    #calorie {
-      text-align: right;
-      font-weight: bold;
-      color: #2563eb;
-    }
-
-    .guide {
-      margin-top: 18px;
-      padding: 12px;
-      background: #f8fafc;
-      border-radius: 10px;
-      text-align: center;
-      font-size: 13px;
-      color: #666;
-    }
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 24px auto; padding: 0 16px; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
+    button { font-size: 16px; padding: 6px 14px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
   </style>
 </head>
 <body>
-  <main>
-    <h1>🍚 당곡고 점심 급식</h1>
-
-    <label for="date">날짜 선택</label>
-    <input type="date" id="date">
-
-    <p id="message" aria-live="polite"></p>
-    <ul id="menu"></ul>
-    <p id="calorie"></p>
-
-    <div class="guide">
-      ❤️ 좋아하는 메뉴 &nbsp;&nbsp; 💔 싫어하는 메뉴
-      <br>
-      하트를 다시 누르면 선택이 취소됩니다.
-    </div>
-  </main>
+  <h1>두근두근 급식실</h1>
+  <p id="info">오늘 메뉴를 불러오는 중…</p>
+  <div id="menus"></div>
 
   <script>
-    const API_URL =
-      "https://open.neis.go.kr/hub/mealServiceDietInfo";
+    // 구글 시트 웹 앱 주소 (이 파일은 누구나 볼 수 있으니 이름이나 학번은 저장하지 않는다)
+    const SHEET_URL = "https://script.google.com/macros/s/내_웹앱_ID/exec";
 
-    const dateInput = document.getElementById("date");
-    const message = document.getElementById("message");
-    const menuList = document.getElementById("menu");
-    const calorie = document.getElementById("calorie");
-
-    // 선호도 저장소
-    const STORAGE_KEY = "dangokMealPreferences";
-
-    function getPreferences() {
+    // 시트와 주고받는 함수. 연결하지 못하면 화면 맨 위에 빨간 글씨로 알려 준다
+    //   저장: await callSheet({ date: 급식 날짜 여덟 자리, menu: 메뉴 이름 })
+    //   읽기: (await callSheet({ date: 급식 날짜 여덟 자리 })).counts  →  { 메뉴 이름: 하트 수 }
+    async function callSheet(values) {
+      const notice = document.getElementById("sheetNotice") || document.createElement("p");
+      notice.id = "sheetNotice";
+      notice.style = "color: #c00; background: #fff; position: sticky; top: 0; margin: 0;";
+      document.body.prepend(notice);
+      if (values.menu) { notice.textContent = ""; document.body.inert = true; }   // 저장하는 동안 두 번 눌리지 않게 잠근다
+      let result;
       try {
-        return JSON.parse(
-          localStorage.getItem(STORAGE_KEY) || "{}"
-        );
-      } catch {
-        return {};
+        result = await (await fetch(SHEET_URL + "?" + new URLSearchParams(values))).json();
+      } catch (e) {
+        result = { ok: false, error: "시트에 연결하지 못했습니다. SHEET_URL과 웹 앱 권한(모든 사용자)을 확인하세요." };
+      }
+      if (values.menu) document.body.inert = false;
+      if (!result.ok) notice.textContent = "⚠️ " + result.error;
+      return { counts: {}, ...result };
+    }
+
+    const NEIS = "https://open.neis.go.kr/hub/mealServiceDietInfo";
+    const DAY = 24 * 60 * 60 * 1000;
+    const ymd = date => date.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).replaceAll("-", "");
+
+    // 오늘 급식을 찾는다. 오늘 급식이 없으면(주말 · 방학) 1주씩 거슬러 올라가 가장 최근 급식을 찾는다
+    async function getMeal() {
+      for (let week = 0; week < 15; week++) {
+        const end = new Date(Date.now() - 7 * week * DAY);
+        const params = new URLSearchParams({
+          Type: "json", ATPT_OFCDC_SC_CODE: "B10", SD_SCHUL_CODE: "7010073", MMEAL_SC_CODE: "2",
+          MLSV_FROM_YMD: ymd(new Date(end.getTime() - 6 * DAY)), MLSV_TO_YMD: ymd(end),
+        });
+        const data = await (await fetch(NEIS + "?" + params)).json();
+        if (!data.mealServiceDietInfo) continue;                // 이 주에는 급식이 없다
+        const row = data.mealServiceDietInfo[1].row.at(-1);     // 날짜순으로 오므로 마지막 줄이 가장 최근
+        // 메뉴는 <br/>로 이어져 온다. 나누고, 뒤의 (알레르기 번호)를 지운다
+        const menus = row.DDISH_NM.split("<br/>").map(item => item.replace(/\([0-9.\s]*\)/g, "").trim()).filter(item => item);
+        return { day: row.MLSV_YMD, menus: menus };
+      }
+      return null;
+    }
+
+    // 화면에 보일 안내: 오늘 급식이 아니면 며칠 급식인지 알려 준다
+    function label(day) {
+      const date = `${Number(day.slice(4, 6))}월 ${Number(day.slice(6, 8))}일`;
+      return day === ymd(new Date()) ? `오늘(${date}) 점심입니다.` : `오늘은 급식이 없어 최근 급식(${date})을 보여 줍니다.`;
+    }
+
+    const hearts = {};     // 시트에서 읽어 온 메뉴별 하트 수
+    let loaded = false;    // 시트를 한 번이라도 읽었는지
+
+    function draw(day, menus) {
+      const box = document.getElementById("menus");
+      box.innerHTML = "";
+      for (const menu of menus) {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.innerHTML = `<span>${menu}</span>`;
+        const button = document.createElement("button");
+        button.textContent = `❤️ ${loaded ? hearts[menu] || 0 : "…"}`;
+        button.onclick = () => saveHeart(day, menus, menu);
+        row.append(button);
+        box.append(row);
       }
     }
 
-    let preferences = getPreferences();
-
-    function savePreferences() {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(preferences)
-      );
-    }
-
-    // 한국 시간 기준 오늘 날짜
-    function getKoreaToday() {
-      const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone: "Asia/Seoul",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-      }).formatToParts(new Date());
-
-      const get = type =>
-        parts.find(p => p.type === type).value;
-
-      return `${get("year")}-${get("month")}-${get("day")}`;
-    }
-
-    function parseMenu(text) {
-      return text
-        .split(/<br\s*\/?>/i)
-        .map(item =>
-          item.replace(/\s*\([\d.\s]+\)/g, "").trim()
-        )
-        .filter(item => item !== "");
-    }
-
-    function clearMeal() {
-      menuList.replaceChildren();
-      calorie.textContent = "";
-    }
-
-    // 메뉴별 하트 버튼 생성
-    function createMenuItem(name, date) {
-      const li = document.createElement("li");
-
-      const menuName = document.createElement("span");
-      menuName.className = "menu-name";
-      menuName.textContent = name;
-
-      const buttons = document.createElement("div");
-      buttons.className = "likes";
-
-      const key = `${date}_${name}`;
-
-      const heart = document.createElement("button");
-      heart.className = "heart-btn";
-      heart.type = "button";
-      heart.textContent = "❤️";
-      heart.title = "좋아하는 메뉴";
-      heart.setAttribute("aria-label", `${name} 좋아요`);
-
-      const broken = document.createElement("button");
-      broken.className = "heart-btn broken";
-      broken.type = "button";
-      broken.textContent = "💔";
-      broken.title = "싫어하는 메뉴";
-      broken.setAttribute("aria-label", `${name} 싫어요`);
-
-      function updateButtons() {
-        const value = preferences[key];
-
-        heart.classList.toggle("active", value === "like");
-        broken.classList.toggle("active", value === "dislike");
-
-        heart.setAttribute(
-          "aria-pressed",
-          String(value === "like")
-        );
-
-        broken.setAttribute(
-          "aria-pressed",
-          String(value === "dislike")
-        );
+    // 시트의 하트 수를 읽어 화면에 반영한다
+    async function loadHearts(day, menus) {
+      const result = await callSheet({ date: day });
+      if (!result.ok) return;   // 읽기에 실패하면 보이던 숫자를 그대로 둔다
+      for (const menu of menus) {
+        // 늦게 도착한 예전 응답이 숫자를 줄이지 않도록 큰 값을 남긴다
+        hearts[menu] = Math.max(hearts[menu] || 0, Number(result.counts[menu]) || 0);
       }
-
-      heart.addEventListener("click", () => {
-        if (preferences[key] === "like") {
-          delete preferences[key];
-        } else {
-          preferences[key] = "like";
-        }
-
-        savePreferences();
-        updateButtons();
-      });
-
-      broken.addEventListener("click", () => {
-        if (preferences[key] === "dislike") {
-          delete preferences[key];
-        } else {
-          preferences[key] = "dislike";
-        }
-
-        savePreferences();
-        updateButtons();
-      });
-
-      buttons.append(heart, broken);
-      li.append(menuName, buttons);
-
-      updateButtons();
-
-      return li;
+      loaded = true;
+      draw(day, menus);
     }
 
-    async function loadMeal(date) {
-      clearMeal();
-
-      if (!date) {
-        message.textContent = "날짜를 선택해 주세요.";
-        return;
-      }
-
-      message.textContent = "불러오는 중...";
-
-      const params = new URLSearchParams({
-        Type: "json",
-        ATPT_OFCDC_SC_CODE: "B10",
-        SD_SCHUL_CODE: "7010073",
-        MMEAL_SC_CODE: "2",
-        MLSV_YMD: date.replaceAll("-", "")
-      });
-
-      try {
-        const response = await fetch(
-          `${API_URL}?${params}`
-        );
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        if (date !== dateInput.value) return;
-
-        if (!data.mealServiceDietInfo) {
-          if (data.RESULT?.CODE === "INFO-200") {
-            message.textContent =
-              "이날은 급식 정보가 없어요.";
-            return;
-          }
-
-          throw new Error(
-            data.RESULT?.MESSAGE || "알 수 없는 응답"
-          );
-        }
-
-        const meal = data.mealServiceDietInfo[1].row[0];
-
-        for (const name of parseMenu(meal.DDISH_NM)) {
-          menuList.appendChild(
-            createMenuItem(name, date)
-          );
-        }
-
-        calorie.textContent =
-          `칼로리: ${meal.CAL_INFO}`;
-
-        message.textContent = "";
-
-      } catch (error) {
-        if (date !== dateInput.value) return;
-
-        console.error(error);
-
-        message.textContent =
-          "급식 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
-      }
+    // 하트를 저장하고, 성공하면 시트에서 다시 읽는다
+    async function saveHeart(day, menus, menu) {
+      const result = await callSheet({ date: day, menu: menu });
+      if (result.ok) await loadHearts(day, menus);
     }
 
-    dateInput.addEventListener("change", () => {
-      loadMeal(dateInput.value);
-    });
-
-    dateInput.value = getKoreaToday();
-    loadMeal(dateInput.value);
+    getMeal().then(meal => {
+      const info = document.getElementById("info");
+      if (!meal) { info.textContent = "급식을 찾지 못했습니다."; return; }
+      info.textContent = label(meal.day) + " 좋아하는 메뉴에 하트를 눌러 주세요.";
+      draw(meal.day, meal.menus);
+      loadHearts(meal.day, meal.menus);
+    }).catch(() => { document.getElementById("info").textContent = "나이스에 연결하지 못했습니다. 잠시 뒤 새로고침하세요."; });
   </script>
 </body>
 </html>
