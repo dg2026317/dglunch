@@ -25,7 +25,7 @@
 
   <script>
     // 구글 시트 웹 앱 주소 (이 파일은 누구나 볼 수 있으니 이름이나 학번은 저장하지 않는다)
-    const SHEET_URL = "https://script.google.com/macros/s/내_웹앱_ID/exec";
+    const SHEET_URL = "https://script.google.com/macros/s/AKfycbwUxOpaPM2rEX_FeTYdGsz__p7dzyaT2qE8UCnlA6tkP3a-Cdotn5PO9JjcqFj3LoAZZg/exec";
 
     // 시트와 주고받는 함수. 연결하지 못하면 화면 맨 위에 빨간 글씨로 알려 준다
     //   저장: await callSheet({ date: 급식 날짜 여덟 자리, menu: 메뉴 이름 })
@@ -72,4 +72,75 @@
     // 화면에 보일 안내: 오늘 급식이 아니면 며칠 급식인지 알려 준다
     function label(day) {
       const date = `${Number(day.slice(4, 6))}월 ${Number(day.slice(6, 8))}일`;
-      return day ===
+      return day === ymd(new Date()) ? `오늘(${date}) 점심입니다.` : `오늘은 급식이 없어 최근 급식(${date})을 보여 줍니다.`;
+    }
+
+    const hearts = {};     // 시트에서 읽어 온 메뉴별 하트 수
+    let loaded = false;    // 시트를 한 번이라도 읽었는지
+
+    function draw(day, menus) {
+      const box = document.getElementById("menus");
+      box.innerHTML = "";
+      for (const menu of menus) {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.innerHTML = `<span>${menu}</span>`;
+        const button = document.createElement("button");
+        button.textContent = `❤️ ${loaded ? hearts[menu] || 0 : "…"}`;
+        button.onclick = () => saveHeart(day, menus, menu);
+        row.append(button);
+        box.append(row);
+      }
+      drawChart(menus);
+    }
+
+    // 하트가 많은 순서로 가로 막대그래프를 그린다
+    function drawChart(menus) {
+      if (!loaded) return;
+      const chart = document.getElementById("chart");
+      chart.innerHTML = "";
+      const ranked = [...menus].sort((a, b) => (hearts[b] || 0) - (hearts[a] || 0));
+      const max = Math.max(1, ...menus.map(menu => hearts[menu] || 0));   // 0으로 나누지 않게 최소 1
+
+      for (const menu of ranked) {
+        const count = hearts[menu] || 0;
+        const row = document.createElement("div");
+        row.className = "bar-row";
+        row.innerHTML = `<span class="bar-name">${menu}</span>
+          <div class="bar-track"><div class="bar" style="width: ${count / max * 100}%"></div></div>
+          <span class="bar-count">${count}</span>`;
+        chart.append(row);
+      }
+    }
+
+    // 시트의 하트 수를 읽어 화면에 반영한다
+    async function loadHearts(day, menus) {
+      const result = await callSheet({ date: day });
+      if (!result.ok) {   // 읽기에 실패하면 보이던 숫자를 그대로 둔다
+        if (!loaded) document.getElementById("chart").textContent = "하트 수를 불러오지 못했습니다.";
+        return;
+      }
+      for (const menu of menus) {
+        // 늦게 도착한 예전 응답이 숫자를 줄이지 않도록 큰 값을 남긴다
+        hearts[menu] = Math.max(hearts[menu] || 0, Number(result.counts[menu]) || 0);
+      }
+      loaded = true;
+      draw(day, menus);
+    }
+
+    // 하트를 저장하고, 성공하면 시트에서 다시 읽는다
+    async function saveHeart(day, menus, menu) {
+      const result = await callSheet({ date: day, menu: menu });
+      if (result.ok) await loadHearts(day, menus);
+    }
+
+    getMeal().then(meal => {
+      const info = document.getElementById("info");
+      if (!meal) { info.textContent = "급식을 찾지 못했습니다."; return; }
+      info.textContent = label(meal.day) + " 좋아하는 메뉴에 하트를 눌러 주세요.";
+      draw(meal.day, meal.menus);
+      loadHearts(meal.day, meal.menus);
+    }).catch(() => { document.getElementById("info").textContent = "나이스에 연결하지 못했습니다. 잠시 뒤 새로고침하세요."; });
+  </script>
+</body>
+</html>
