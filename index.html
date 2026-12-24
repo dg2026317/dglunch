@@ -8,11 +8,6 @@
     body { font-family: system-ui, sans-serif; max-width: 600px; margin: 24px auto; padding: 0 16px; }
     .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
     button { font-size: 16px; padding: 6px 14px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
-    .bar-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
-    .bar-name { width: 35%; font-size: 14px; overflow-wrap: anywhere; }
-    .bar-track { flex: 1; height: 18px; background: #f2f2f2; border-radius: 6px; overflow: hidden; }
-    .bar { height: 100%; background: #ff6b81; }
-    .bar-count { width: 40px; text-align: right; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -20,12 +15,9 @@
   <p id="info">오늘 메뉴를 불러오는 중…</p>
   <div id="menus"></div>
 
-  <h2>오늘의 하트 순위</h2>
-  <div id="chart">하트 수를 불러오는 중…</div>
-
   <script>
     // 구글 시트 웹 앱 주소 (이 파일은 누구나 볼 수 있으니 이름이나 학번은 저장하지 않는다)
-    const SHEET_URL = "https://script.google.com/macros/s/AKfycbwUxOpaPM2rEX_FeTYdGsz__p7dzyaT2qE8UCnlA6tkP3a-Cdotn5PO9JjcqFj3LoAZZg/exec";
+    const SHEET_URL = "https://script.google.com/macros/s/AKfycbzf9vI2-AigTQdtUUXgf0MuVnqL_13X5T389jiDJcqk10tBZTQ-9bWen8zi-g25tc4n/exec";
 
     // 시트와 주고받는 함수. 연결하지 못하면 화면 맨 위에 빨간 글씨로 알려 준다
     //   저장: await callSheet({ date: 급식 날짜 여덟 자리, menu: 메뉴 이름 })
@@ -91,35 +83,12 @@
         row.append(button);
         box.append(row);
       }
-      drawChart(menus);
-    }
-
-    // 하트가 많은 순서로 가로 막대그래프를 그린다
-    function drawChart(menus) {
-      if (!loaded) return;
-      const chart = document.getElementById("chart");
-      chart.innerHTML = "";
-      const ranked = [...menus].sort((a, b) => (hearts[b] || 0) - (hearts[a] || 0));
-      const max = Math.max(1, ...menus.map(menu => hearts[menu] || 0));   // 0으로 나누지 않게 최소 1
-
-      for (const menu of ranked) {
-        const count = hearts[menu] || 0;
-        const row = document.createElement("div");
-        row.className = "bar-row";
-        row.innerHTML = `<span class="bar-name">${menu}</span>
-          <div class="bar-track"><div class="bar" style="width: ${count / max * 100}%"></div></div>
-          <span class="bar-count">${count}</span>`;
-        chart.append(row);
-      }
     }
 
     // 시트의 하트 수를 읽어 화면에 반영한다
     async function loadHearts(day, menus) {
       const result = await callSheet({ date: day });
-      if (!result.ok) {   // 읽기에 실패하면 보이던 숫자를 그대로 둔다
-        if (!loaded) document.getElementById("chart").textContent = "하트 수를 불러오지 못했습니다.";
-        return;
-      }
+      if (!result.ok) return;   // 읽기에 실패하면 보이던 숫자를 그대로 둔다
       for (const menu of menus) {
         // 늦게 도착한 예전 응답이 숫자를 줄이지 않도록 큰 값을 남긴다
         hearts[menu] = Math.max(hearts[menu] || 0, Number(result.counts[menu]) || 0);
